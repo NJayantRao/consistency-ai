@@ -1,12 +1,13 @@
-import { EVALUATOR_PROVIDER, PROVIDER_LABELS, type ProviderId } from "./config";
-import { callProvider, isFailure, type ModelResult } from "./providers";
+import { EVALUATOR_PROVIDER, WORD_LIMIT } from "./config";
+import { callProvider } from "./providers";
 
 const AGREEMENT_MARK = "### AGREEMENT";
 const ANSWER_MARK = "### FINAL_ANSWER";
-
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-function buildSynthesisPrompt(question: string, candidates: ModelResult[]): string {
+type Candidate = Awaited<ReturnType<typeof callProvider>>;
+
+function buildSynthesisPrompt(question: string, candidates: Candidate[]) {
   const body = candidates
     .map((c, i) => `Candidate ${LETTERS[i]}:\n${c.text}`)
     .join("\n\n---\n\n");
@@ -32,38 +33,26 @@ ${AGREEMENT_MARK}
 (2-4 sentences: what the candidates agreed on, where they diverged, and how you resolved it. Plain prose, no markdown headers.)
 
 ${ANSWER_MARK}
-(the final, polished answer to the user's question)`;
+(the final, polished answer to the user's question — under ${WORD_LIMIT} words, concise and direct, no filler)`;
 }
 
-export interface SynthesisResult {
-  provider: ProviderId;
-  model: string;
-  agreementNote: string;
-  finalAnswer: string;
-  raw?: string;
-  error?: string;
-}
-
-function parseSynthesis(raw: string): { agreementNote: string; finalAnswer: string } {
+function parseSynthesis(raw: string) {
   const answerIdx = raw.indexOf(ANSWER_MARK);
   if (answerIdx === -1) {
-    // Model didn't follow the format — fall back to using the whole thing as the answer.
     return { agreementNote: "", finalAnswer: raw.trim() };
   }
   const agreementIdx = raw.indexOf(AGREEMENT_MARK);
   const agreementNote =
-    agreementIdx === -1
-      ? ""
-      : raw.slice(agreementIdx + AGREEMENT_MARK.length, answerIdx).trim();
+    agreementIdx === -1 ? "" : raw.slice(agreementIdx + AGREEMENT_MARK.length, answerIdx).trim();
   const finalAnswer = raw.slice(answerIdx + ANSWER_MARK.length).trim();
   return { agreementNote, finalAnswer: finalAnswer || raw.trim() };
 }
 
 export async function synthesize(
   question: string,
-  candidates: ModelResult[],
-  preferredProvider: ProviderId = EVALUATOR_PROVIDER
-): Promise<SynthesisResult> {
+  candidates: Candidate[],
+  preferredProvider: string = EVALUATOR_PROVIDER
+) {
   if (candidates.length === 0) {
     return {
       provider: preferredProvider,
@@ -74,19 +63,17 @@ export async function synthesize(
     };
   }
 
-  // Try the preferred evaluator first, then fall back to any provider that
-  // actually produced a candidate answer (so we don't depend on a key that's missing).
-  const order: ProviderId[] = [
-    preferredProvider,
-    ...candidates.map((c) => c.provider).filter((p) => p !== preferredProvider),
-  ];
+  const order = [preferredProvider];
+  for (const c of candidates) {
+    if (!order.includes(c.provider)) order.push(c.provider);
+  }
 
   const prompt = buildSynthesisPrompt(question, candidates);
   let lastError = "Synthesis failed";
 
   for (const provider of order) {
     const outcome = await callProvider(provider, prompt);
-    if (!isFailure(outcome)) {
+    if (!outcome.error && outcome.text) {
       const { agreementNote, finalAnswer } = parseSynthesis(outcome.text);
       return {
         provider: outcome.provider,
@@ -96,7 +83,7 @@ export async function synthesize(
         raw: outcome.text,
       };
     }
-    lastError = outcome.error;
+    lastError = outcome.error || lastError;
   }
 
   return {
@@ -107,5 +94,3 @@ export async function synthesize(
     error: lastError,
   };
 }
-
-export { PROVIDER_LABELS };

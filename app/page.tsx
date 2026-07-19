@@ -40,6 +40,17 @@ const EXAMPLES = [
   "Explain why the sky is blue like I'm a curious adult.",
 ];
 
+// Belt-and-suspenders: the API already asks models to stay under this limit
+// and caps output tokens, but this guarantees the UI never shows more.
+const WORD_LIMIT = 400;
+
+function capWords(text?: string) {
+  if (!text) return text;
+  const words = text.trim().split(/\s+/);
+  if (words.length <= WORD_LIMIT) return text;
+  return words.slice(0, WORD_LIMIT).join(" ") + "…";
+}
+
 export default function Home() {
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
@@ -70,7 +81,9 @@ export default function Home() {
       }
       setResult(data as ApiResult);
     } catch {
-      setFormError("Couldn't reach the server. Check your connection and try again.");
+      setFormError(
+        "Couldn't reach the server. Check your connection and try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -92,7 +105,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-1 justify-center bg-bg">
-      <main className="w-full max-w-3xl px-6 py-16 sm:py-20">
+      <main className="w-full max-w-4xl px-6 py-16 sm:py-20">
         {/* Header */}
         <header className="mb-12">
           <p
@@ -110,9 +123,9 @@ export default function Home() {
             Get one distilled answer.
           </h1>
           <p className="mt-4 max-w-xl text-[15px] leading-6 text-text-muted">
-            Your question goes to OpenAI, Gemini, and Groq at the same time.
-            A final pass compares all three, keeps what holds up, and writes
-            a single refined answer &mdash; not a copy of any one of them.
+            Your question goes to OpenAI, Gemini, and Groq at the same time. A
+            final pass compares all three, keeps what holds up, and writes a
+            single refined answer.
           </p>
           <div className="mt-5 flex items-center gap-4">
             {(["openai", "gemini", "groq"] as ProviderId[]).map((p) => (
@@ -180,16 +193,19 @@ export default function Home() {
           )}
         </form>
 
-        {/* Loading state */}
+        {/* Loading state — horizontal bars, same shape as the real results */}
         {loading && (
-          <div className="grid gap-3 sm:grid-cols-3 fade-up">
+          <div className="flex flex-col gap-3 fade-up">
             {(["openai", "gemini", "groq"] as ProviderId[]).map((p) => (
               <div
                 key={p}
-                className="rounded-xl border p-4"
-                style={{ borderColor: "var(--border)", background: "var(--bg-raised)" }}
+                className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-start sm:gap-5"
+                style={{
+                  borderColor: "var(--border)",
+                  background: "var(--bg-raised)",
+                }}
               >
-                <div className="flex items-center gap-2 mb-3">
+                <div className="flex w-32 shrink-0 items-center gap-2 sm:flex-col sm:items-start sm:gap-1.5">
                   <span
                     className="inline-block h-2 w-2 rounded-full converge-active"
                     style={{ background: DOT[p] }}
@@ -201,9 +217,9 @@ export default function Home() {
                     {p}
                   </span>
                 </div>
-                <div className="space-y-2">
+                <div className="flex-1 space-y-2">
                   <div className="h-2 w-full rounded bg-[var(--border-soft)]" />
-                  <div className="h-2 w-5/6 rounded bg-[var(--border-soft)]" />
+                  <div className="h-2 w-11/12 rounded bg-[var(--border-soft)]" />
                   <div className="h-2 w-2/3 rounded bg-[var(--border-soft)]" />
                 </div>
               </div>
@@ -214,24 +230,31 @@ export default function Home() {
         {/* Results */}
         {result && (
           <div className="fade-up">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-3">
               {result.responses.map((r) => (
-                <ModelCard key={r.provider} r={r} />
+                <ModelRow key={r.provider} r={r} />
               ))}
             </div>
 
             <ConvergenceMark active={successCount > 0} />
 
-            <FinalAnswer synthesis={result.synthesis} responseCount={successCount} />
+            <FinalAnswer
+              synthesis={result.synthesis}
+              responseCount={successCount}
+            />
           </div>
         )}
 
-        <footer className="mt-20 border-t pt-6" style={{ borderColor: "var(--border-soft)" }}>
+        <footer
+          className="mt-20 border-t pt-6"
+          style={{ borderColor: "var(--border-soft)" }}
+        >
           <p
             className="text-xs text-text-faint"
             style={{ fontFamily: "var(--font-mono)" }}
           >
-            Parallel sampling across independent models, then one synthesis pass. That&apos;s the whole trick.
+            Parallel sampling across independent models, then one synthesis
+            pass. That&apos;s the whole trick.
           </p>
         </footer>
       </main>
@@ -239,14 +262,17 @@ export default function Home() {
   );
 }
 
-function ModelCard({ r }: { r: ModelResponse }) {
+// A full-width horizontal row: a narrow meta column on the left, text
+// filling the rest of the width so it grows sideways like a bar instead of
+// stacking into a tall, narrow column.
+function ModelRow({ r }: { r: ModelResponse }) {
   const ok = Boolean(r.text);
   return (
     <div
-      className="flex flex-col rounded-xl border p-4"
+      className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-start sm:gap-5"
       style={{ borderColor: "var(--border)", background: "var(--bg-raised)" }}
     >
-      <div className="mb-3 flex items-center justify-between">
+      <div className="flex w-32 shrink-0 items-center justify-between gap-2 sm:flex-col sm:items-start sm:justify-start sm:gap-1.5">
         <div className="flex items-center gap-2">
           <span
             className="inline-block h-2 w-2 rounded-full"
@@ -254,6 +280,12 @@ function ModelCard({ r }: { r: ModelResponse }) {
           />
           <span className="text-sm font-medium text-text">{r.label}</span>
         </div>
+        <p
+          className="text-[11px] text-text-faint"
+          style={{ fontFamily: "var(--font-mono)" }}
+        >
+          {r.model}
+        </p>
         {ok && r.latencyMs !== undefined && (
           <span
             className="text-[11px] text-text-faint"
@@ -263,21 +295,20 @@ function ModelCard({ r }: { r: ModelResponse }) {
           </span>
         )}
       </div>
-      <p
-        className="mb-3 text-[11px] text-text-faint"
-        style={{ fontFamily: "var(--font-mono)" }}
-      >
-        {r.model}
-      </p>
-      {ok ? (
-        <p className="whitespace-pre-wrap text-[13.5px] leading-6 text-text-muted">
-          {r.text}
-        </p>
-      ) : (
-        <p className="text-[13px] leading-5" style={{ color: "var(--danger)" }}>
-          {r.error || "No response."}
-        </p>
-      )}
+      <div className="min-w-0 flex-1">
+        {ok ? (
+          <p className="whitespace-pre-wrap text-[13.5px] leading-6 text-text-muted">
+            {capWords(r.text)}
+          </p>
+        ) : (
+          <p
+            className="text-[13px] leading-5"
+            style={{ color: "var(--danger)" }}
+          >
+            {r.error || "No response."}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -285,10 +316,30 @@ function ModelCard({ r }: { r: ModelResponse }) {
 function ConvergenceMark({ active }: { active: boolean }) {
   return (
     <div className="my-3 flex justify-center" aria-hidden="true">
-      <svg width="120" height="28" viewBox="0 0 120 28" className={active ? "converge-active" : ""}>
-        <path d="M10 2 L58 20" stroke="var(--gold-line)" strokeWidth="1.5" fill="none" />
-        <path d="M60 2 L60 20" stroke="var(--gold-line)" strokeWidth="1.5" fill="none" />
-        <path d="M110 2 L62 20" stroke="var(--gold-line)" strokeWidth="1.5" fill="none" />
+      <svg
+        width="120"
+        height="28"
+        viewBox="0 0 120 28"
+        className={active ? "converge-active" : ""}
+      >
+        <path
+          d="M10 2 L58 20"
+          stroke="var(--gold-line)"
+          strokeWidth="1.5"
+          fill="none"
+        />
+        <path
+          d="M60 2 L60 20"
+          stroke="var(--gold-line)"
+          strokeWidth="1.5"
+          fill="none"
+        />
+        <path
+          d="M110 2 L62 20"
+          stroke="var(--gold-line)"
+          strokeWidth="1.5"
+          fill="none"
+        />
         <circle cx="60" cy="23" r="3" fill="var(--gold)" />
       </svg>
     </div>
@@ -335,7 +386,8 @@ function FinalAnswer({
           className="text-[11px] text-text-faint"
           style={{ fontFamily: "var(--font-mono)" }}
         >
-          synthesized from {responseCount} response{responseCount === 1 ? "" : "s"}
+          synthesized from {responseCount} response
+          {responseCount === 1 ? "" : "s"}
           {synthesis.label ? " \u00b7 " + synthesis.label : ""}
         </p>
       </div>
@@ -347,7 +399,7 @@ function FinalAnswer({
       )}
 
       <p className="whitespace-pre-wrap text-[15px] leading-7 text-text">
-        {synthesis.finalAnswer}
+        {capWords(synthesis.finalAnswer)}
       </p>
     </div>
   );

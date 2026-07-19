@@ -6,7 +6,6 @@ three answers and writes one distilled response — the self-consistency
 technique applied across models instead of across samples from one model.
 
 **Live demo:** _add your deployed URL here after deploying_
-**Repo:** _add your public GitHub URL here_
 
 ## How it works
 
@@ -30,12 +29,6 @@ technique applied across models instead of across samples from one model.
 If a provider's API key is missing or a call fails/times out, that card shows
 the error and the app still synthesizes from whichever models succeeded. If
 every provider fails, the app reports that clearly instead of guessing.
-
-## CLI or UI?
-
-**UI-based.** It's a Next.js (App Router) web app with a single page: a
-prompt box, three response cards, and a final-answer panel. Dark, minimal,
-no accounts, no persistence — one question in, one answer out.
 
 ## Models / providers used
 
@@ -84,9 +77,9 @@ candidate cards, a small "convergence" mark, and the final-answer panel.
 ## Running locally
 
 ```bash
-npm install
-cp .env.example .env.local   # fill in at least one API key
-npm run dev
+bun install
+cp .env.example .env
+bun run dev
 ```
 
 Open http://localhost:3000.
@@ -102,15 +95,10 @@ GEMINI_API_KEY=
 GROQ_API_KEY=
 ```
 
-## Deploying
-
-Deploy as a standard Next.js app (Vercel is the easiest path — `vercel deploy`
-or connect the GitHub repo in the Vercel dashboard). Add the same environment
-variables in the project's settings before deploying.
 
 ## Tech stack
 
-- Next.js 16 (App Router, Route Handlers)
+- Next.js
 - TypeScript
-- Tailwind CSS v4
+- Tailwind CSS
 - `openai`, `@google/genai`, `groq-sdk` official SDKs

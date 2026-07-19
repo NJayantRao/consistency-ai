@@ -1,114 +1,84 @@
 import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import Groq from "groq-sdk";
-import { MODELS, REQUEST_TIMEOUT_MS, type ProviderId } from "./config";
+import { MAX_OUTPUT_TOKENS, MODELS, TIMEOUT_MS, WORD_LIMIT } from "./config";
 
-export interface ModelResult {
-  provider: ProviderId;
-  model: string;
-  text: string;
-  latencyMs: number;
+function withTimeout(promise: Promise<string>, ms: number, label: string) {
+  return Promise.race([
+    promise,
+    new Promise<string>((_, reject) =>
+      setTimeout(() => reject(new Error(label + " timed out after " + ms + "ms")), ms)
+    ),
+  ]);
 }
 
-export interface ModelFailure {
-  provider: ProviderId;
-  model: string;
-  error: string;
+function withLengthLimit(prompt: string) {
+  return `${prompt}\n\nKeep your answer under ${WORD_LIMIT} words. Be concise and precise — no filler, no repetition.`;
 }
 
-export type ModelOutcome = ModelResult | ModelFailure;
-
-export function isFailure(r: ModelOutcome): r is ModelFailure {
-  return "error" in r;
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`${label} timed out after ${ms}ms`)),
-      ms
-    );
-    promise.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      }
-    );
-  });
-}
-
-function errMessage(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  return typeof e === "string" ? e : "Unknown error";
-}
-
-async function callOpenAI(prompt: string): Promise<string> {
+async function callOpenAI(prompt: string) {
   if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set");
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const completion = await client.chat.completions.create({
     model: MODELS.openai,
-    messages: [{ role: "user", content: prompt }],
+    messages: [{ role: "user", content: withLengthLimit(prompt) }],
+    max_completion_tokens: MAX_OUTPUT_TOKENS,
   });
   const text = completion.choices[0]?.message?.content;
   if (!text) throw new Error("Empty response from OpenAI");
   return text;
 }
 
-async function callGemini(prompt: string): Promise<string> {
+async function callGemini(prompt: string) {
   if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not set");
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const response = await ai.models.generateContent({
     model: MODELS.gemini,
-    contents: prompt,
+    contents: withLengthLimit(prompt),
+    config: { maxOutputTokens: MAX_OUTPUT_TOKENS },
   });
-  const text = response.text;
-  if (!text) throw new Error("Empty response from Gemini");
-  return text;
+  if (!response.text) throw new Error("Empty response from Gemini");
+  return response.text;
 }
 
-async function callGroq(prompt: string): Promise<string> {
+async function callGroq(prompt: string) {
   if (!process.env.GROQ_API_KEY) throw new Error("GROQ_API_KEY is not set");
   const client = new Groq({ apiKey: process.env.GROQ_API_KEY });
   const completion = await client.chat.completions.create({
     model: MODELS.groq,
-    messages: [{ role: "user", content: prompt }],
+    messages: [{ role: "user", content: withLengthLimit(prompt) }],
+    max_completion_tokens: MAX_OUTPUT_TOKENS,
   });
   const text = completion.choices[0]?.message?.content;
   if (!text) throw new Error("Empty response from Groq");
   return text;
 }
 
-const CALLERS: Record<ProviderId, (prompt: string) => Promise<string>> = {
-  openai: callOpenAI,
-  gemini: callGemini,
-  groq: callGroq,
-};
+function modelFor(provider: string) {
+  if (provider === "openai") return MODELS.openai;
+  if (provider === "gemini") return MODELS.gemini;
+  return MODELS.groq;
+}
 
-export async function callProvider(
-  provider: ProviderId,
-  prompt: string
-): Promise<ModelOutcome> {
+function callFor(provider: string, prompt: string) {
+  if (provider === "openai") return callOpenAI(prompt);
+  if (provider === "gemini") return callGemini(prompt);
+  return callGroq(prompt);
+}
+
+export async function callProvider(provider: string, prompt: string) {
   const started = Date.now();
-  const model = MODELS[provider];
+  const model = modelFor(provider);
+
   try {
-    const text = await withTimeout(
-      CALLERS[provider](prompt),
-      REQUEST_TIMEOUT_MS,
-      provider
-    );
-    return { provider, model, text, latencyMs: Date.now() - started };
+    const text = await withTimeout(callFor(provider, prompt), TIMEOUT_MS, provider);
+    return { provider, model, text, latencyMs: Date.now() - started, error: undefined as string | undefined };
   } catch (e) {
-    return { provider, model, error: errMessage(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    return { provider, model, text: undefined as string | undefined, latencyMs: undefined as number | undefined, error: message };
   }
 }
 
-export async function callAllProviders(
-  prompt: string,
-  providers: ProviderId[]
-): Promise<ModelOutcome[]> {
+export async function callAllProviders(prompt: string, providers: string[]) {
   return Promise.all(providers.map((p) => callProvider(p, prompt)));
 }
