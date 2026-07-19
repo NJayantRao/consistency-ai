@@ -7,7 +7,10 @@ function withTimeout(promise: Promise<string>, ms: number, label: string) {
   return Promise.race([
     promise,
     new Promise<string>((_, reject) =>
-      setTimeout(() => reject(new Error(label + " timed out after " + ms + "ms")), ms)
+      setTimeout(
+        () => reject(new Error(label + " timed out after " + ms + "ms")),
+        ms,
+      ),
     ),
   ]);
 }
@@ -71,11 +74,27 @@ export async function callProvider(provider: string, prompt: string) {
   const model = modelFor(provider);
 
   try {
-    const text = await withTimeout(callFor(provider, prompt), TIMEOUT_MS, provider);
-    return { provider, model, text, latencyMs: Date.now() - started, error: undefined as string | undefined };
+    const text = await withTimeout(
+      callFor(provider, prompt),
+      TIMEOUT_MS,
+      provider,
+    );
+    return {
+      provider,
+      model,
+      text,
+      latencyMs: Date.now() - started,
+      error: undefined as string | undefined,
+    };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    return { provider, model, text: undefined as string | undefined, latencyMs: undefined as number | undefined, error: message };
+    return {
+      provider,
+      model,
+      text: undefined as string | undefined,
+      latencyMs: undefined as number | undefined,
+      error: message,
+    };
   }
 }
 

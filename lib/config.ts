@@ -7,7 +7,7 @@ export const LABELS = {
 };
 
 export const MODELS = {
-  openai: process.env.OPENAI_MODEL || "gpt-5.5",
+  openai: process.env.OPENAI_MODEL || "gpt-4o-mini",
   gemini: process.env.GEMINI_MODEL || "gemini-3.5-flash",
   groq: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
 };

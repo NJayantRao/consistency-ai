@@ -5,7 +5,7 @@ providers in parallel, then runs a final synthesis pass that compares all
 three answers and writes one distilled response — the self-consistency
 technique applied across models instead of across samples from one model.
 
-**Live demo:** _add your deployed URL here after deploying_
+**Live demo:** _https://consistency-ai-rho.vercel.app_
 
 ## How it works
 
