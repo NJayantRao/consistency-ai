@@ -94,8 +94,6 @@ OPENAI_API_KEY=
 GEMINI_API_KEY=
 GROQ_API_KEY=
 ```
-
-
 ## Tech stack
 
 - Next.js
